@@ -55,9 +55,10 @@ def page(po):
     s = rx(s, r'<main id=v>.*?</main>', f'<main id=v>{art}</main>')
     s = sub(s, "(new URLSearchParams(location.search).get('a')||'')",
             f"(new URLSearchParams(location.search).get('a')||'x-{id_}')", 2)
-    s = sub(s, "/[?&]a=/.test(location.search)", 'true')
     s = sub(s, "$('link[rel=canonical]').href=u;", '')
-    return slug(name, id_), url, s
+    up = po.get('updated') or 0
+    lm = datetime.datetime.fromtimestamp(up / 1000, datetime.timezone.utc).strftime('%Y-%m-%d') if isinstance(up, (int, float)) and up > 0 else ''
+    return slug(name, id_), url, s, lm
 
 ids = get('/api/ids')
 if not isinstance(ids, list) or not ids:
@@ -70,11 +71,12 @@ for it in ids:
 
 shutil.rmtree('anime', ignore_errors=True)
 os.makedirs('anime')
-today = datetime.datetime.utcnow().strftime('%Y-%m-%d')
-urls = [BASE] + [u for _, u, _ in out]
-for sl_, _, h in out:
+today = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')
+for sl_, _, h, _ in out:
     open(f'anime/{sl_}.html', 'w', encoding='utf-8').write(h)
+home_lm = max([lm for _, _, _, lm in out if lm] or [today])
+rows = [(BASE, home_lm)] + [(u, lm) for _, u, _, lm in out]
 open('sitemap.xml', 'w', encoding='utf-8').write(
     '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-    + ''.join(f'  <url><loc>{E(u)}</loc><lastmod>{today}</lastmod></url>\n' for u in urls) + '</urlset>\n')
-print(f'{len(out)} anime pages + sitemap ({len(urls)} URLs) bane')
+    + ''.join(f'  <url><loc>{E(u)}</loc>' + (f'<lastmod>{lm}</lastmod>' if lm else '') + '</url>\n' for u, lm in rows) + '</urlset>\n')
+print(f'{len(out)} anime pages + sitemap ({len(rows)} URLs) bane')
